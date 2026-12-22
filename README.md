@@ -3,7 +3,7 @@
 **Economía secundaria, configurable y multimoneda para Nukkit.**  
 Desarrollado por **BrunoJaegerK**.
 
-EconomyExpandNK funciona junto a [EconomyAPI](https://cloudburstmc.org/resources/economyapi.14/) sin reemplazar su saldo principal. Permite crear monedas adicionales, administrar balances y conectar distintos sistemas de almacenamiento.
+EconomyExpandNK funciona junto a [EconomyAPI](https://cloudburstmc.org/resources/economyapi.14/) sin reemplazar su saldo principal. Permite crear monedas adicionales y administrar balances con almacenamiento local H2 integrado.
 
 ## Características
 
@@ -12,7 +12,7 @@ EconomyExpandNK funciona junto a [EconomyAPI](https://cloudburstmc.org/resources
 - Saldos vinculados a UUID.
 - Comandos de consulta, transferencia y administración.
 - API Java para otros plugins.
-- Almacenamiento H2 integrado (predeterminado), SQLite, MySQL, MongoDB y YAML.
+- Almacenamiento local H2 integrado; no requiere servicios externos ni controladores adicionales.
 - Mensajes personalizables en `messages.yml`.
 - Recarga de configuración y monedas.
 - GitHub Actions para compilar automáticamente.
@@ -29,11 +29,11 @@ EconomyExpandNK funciona junto a [EconomyAPI](https://cloudburstmc.org/resources
 2. Coloca `EconomyExpandNK.jar` en la carpeta `plugins/`.
 3. (Opcional) Para usar placeholders, instala también [PlaceholderAPI de CreeperFace para Nukkit](https://github.com/Creeperface01/PlaceholderAPI-nukkit). No uses la versión de Bukkit/Paper.
 4. Inicia el servidor. EconomyExpandNK generará sus archivos de configuración y la base H2 automáticamente.
-5. Si modificas monedas o mensajes, ejecuta `/ecx reload`. Los cambios en el proveedor o sus credenciales de almacenamiento requieren reiniciar el servidor.
+5. Si modificas monedas o mensajes, ejecuta `/ecx reload`. Si cambias la ruta del archivo H2 en `config.yml`, reinicia el servidor.
 
 ## Configuración
 
-H2 es el almacenamiento predeterminado. Se ejecuta dentro del plugin y crea automáticamente su archivo local; no necesitas MySQL, MariaDB ni MongoDB.
+H2 es el único almacenamiento disponible. Se ejecuta dentro del plugin y crea automáticamente su archivo local; no necesitas instalar ni administrar un servidor de base de datos.
 
 ### `config.yml`
 
@@ -117,24 +117,11 @@ Ejemplos:
 /ecx currencies
 ```
 
-## Almacenamiento
+## Almacenamiento H2
 
-Selecciona el proveedor en `config.yml`. H2 es el predeterminado y no necesita servicios externos. **Haz una copia de seguridad antes de cambiar de backend**; el plugin no migra automáticamente los datos entre proveedores.
+EconomyExpandNK utiliza exclusivamente H2 integrado. No se admiten ni se cargan controladores de SQLite, MySQL, MongoDB o YAML.
 
-### MySQL (opcional)
-
-Usa un servidor MySQL/MariaDB configurado por el administrador. La base de datos debe existir antes del arranque.
-
-### SQLite
-
-```yaml
-storage:
-  type: sqlite
-  sql:
-    sqlite-file: wallets.db
-```
-
-### H2 (predeterminado)
+Configuración en `config.yml`:
 
 ```yaml
 storage:
@@ -143,29 +130,9 @@ storage:
     h2-file: wallets-h2
 ```
 
-La base se guarda en `plugins/EconomyExpandNK/wallets-h2.mv.db`. No compartas este archivo con otros plugins: cada plugin debe tener su propia base.
+La base de datos se crea automáticamente en `plugins/EconomyExpandNK/wallets-h2.mv.db`. Puedes cambiar el nombre del archivo mediante `storage.sql.h2-file`; reinicia el servidor para aplicar el cambio.
 
-### MongoDB
-
-```yaml
-storage:
-  type: mongodb
-  mongodb:
-    uri: mongodb://127.0.0.1:27017
-    database: economyexpand
-    collection: wallets
-```
-
-En MongoDB, las transferencias utilizan transacciones cuando el servidor funciona como replica set o clúster compatible. En una instancia standalone se utiliza una operación compensatoria para conservar compatibilidad; para garantizar atomicidad entre las dos wallets, configura MongoDB como replica set.
-
-### YAML
-
-```yaml
-storage:
-  type: yaml
-```
-
-Los datos de YAML se guardan en `wallets.yml`. Las transferencias actualizan ambas wallets y se guardan con una sola operación de persistencia. Para una mayor resistencia ante fallos del sistema, se recomienda H2, SQLite o MySQL.
+**Compatibilidad de datos:** si ya utilizabas H2 con el nombre `wallets-h2`, tus saldos se conservan sin migración. Los datos que estuvieran guardados en SQLite, MySQL, MongoDB o YAML no se importan automáticamente: realiza una exportación y migración antes de retirar una instalación anterior. Conserva siempre una copia de seguridad del archivo de base de datos.
 
 ## Placeholders (PlaceholderAPI de Nukkit)
 
@@ -228,7 +195,7 @@ String display = currency.getSymbol() + currency.format(balance);
 - Se aplican límites máximos al depósito, al saldo establecido y al destinatario de transferencias.
 - No permite transferencias a uno mismo ni saldo insuficiente.
 - Las llamadas son síncronas: usa la API desde el hilo principal del servidor. Las operaciones de una misma instancia se serializan para evitar carreras entre comandos del plugin.
-- Errores de almacenamiento pueden lanzar `IllegalStateException`; maneja excepciones al integrarla.
+- Los errores de lectura, escritura o transacción de H2 pueden lanzar `IllegalStateException`; maneja excepciones al integrarla.
 - No empaquetes (shade) la API dentro de tu plugin; utiliza la dependencia como `provided`.
 
 ### Maven

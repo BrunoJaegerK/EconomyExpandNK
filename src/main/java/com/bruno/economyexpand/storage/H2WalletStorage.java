@@ -10,41 +10,27 @@ import java.sql.Statement;
 import java.util.Locale;
 import java.util.UUID;
 
-public final class SqlWalletStorage implements WalletStorage {
+/**
+ * Local H2 persistence for all EconomyExpandNK wallets.
+ * The database file remains inside the plugin data directory.
+ */
+public final class H2WalletStorage implements WalletStorage {
     private final Connection connection;
 
-    public SqlWalletStorage(String url, String user, String password) throws SQLException {
-        loadDriver(url);
-        connection = user == null || user.trim().isEmpty()
-                ? DriverManager.getConnection(url)
-                : DriverManager.getConnection(url, user, password == null ? "" : password);
+    public H2WalletStorage(String databasePath) throws SQLException {
+        try {
+            Class.forName("com.bruno.economyexpand.libs.h2.Driver", true, getClass().getClassLoader());
+        } catch (ClassNotFoundException exception) {
+            throw new SQLException("No se encontró el controlador H2 integrado en EconomyExpandNK.", exception);
+        }
 
+        connection = DriverManager.getConnection("jdbc:h2:file:" + databasePath);
         try (Statement statement = connection.createStatement()) {
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS economyexpand_wallets ("
                     + "player_uuid VARCHAR(36) NOT NULL, "
                     + "currency VARCHAR(64) NOT NULL, "
                     + "balance VARCHAR(64) NOT NULL, "
                     + "PRIMARY KEY(player_uuid,currency))");
-        }
-    }
-
-    private void loadDriver(String url) throws SQLException {
-        final String driver;
-        if (url.startsWith("jdbc:mysql:")) {
-            driver = "com.bruno.economyexpand.libs.mysql.cj.jdbc.Driver";
-        } else if (url.startsWith("jdbc:sqlite:")) {
-            driver = "com.bruno.economyexpand.libs.sqlite.JDBC";
-        } else if (url.startsWith("jdbc:h2:")) {
-            driver = "com.bruno.economyexpand.libs.h2.Driver";
-        } else {
-            throw new SQLException("Unsupported JDBC URL: " + url);
-        }
-
-        try {
-            Class.forName(driver, true, getClass().getClassLoader());
-        } catch (ClassNotFoundException exception) {
-            throw new SQLException("No se encontró el driver JDBC aislado: " + driver
-                    + ". Comprueba que instalaste el JAR sombreado.", exception);
         }
     }
 

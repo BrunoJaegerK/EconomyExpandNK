@@ -6,10 +6,7 @@ import cn.nukkit.utils.ConfigSection;
 import com.bruno.economyexpand.api.Currency;
 import com.bruno.economyexpand.api.SecondaryEconomy;
 import com.bruno.economyexpand.economy.EconomyService;
-import com.bruno.economyexpand.storage.MongoWalletStorage;
-import com.bruno.economyexpand.storage.SqlWalletStorage;
 import com.bruno.economyexpand.storage.WalletStorage;
-import com.bruno.economyexpand.storage.YamlWalletStorage;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -91,44 +88,21 @@ public final class EconomyExpandNK extends PluginBase {
         refreshPlaceholders();
 
         getLogger().info("EconomyExpandNK habilitado (" + getEnabledCurrencyCount()
-                + " monedas, storage=" + getConfig().getSection("storage").getString("type", "h2") + ")");
+                + " monedas, storage=" + "H2" + ")");
     }
 
     private WalletStorage createStorage() throws Exception {
         ConfigSection storageConfig = getConfig().getSection("storage");
-        String type = storageConfig.getString("type", "h2").toLowerCase(Locale.ROOT);
         ConfigSection sqlConfig = storageConfig.getSection("sql");
-        ConfigSection mysqlConfig = sqlConfig.getSection("mysql");
-        ConfigSection mongoConfig = storageConfig.getSection("mongodb");
 
-        switch (type) {
-            case "yaml":
-                return new YamlWalletStorage(getDataFolder() + "/wallets.yml");
-            case "sqlite":
-                return new SqlWalletStorage("jdbc:sqlite:" + getDataFolder() + "/"
-                        + sqlConfig.getString("sqlite-file", "wallets.db"), null, null);
-            case "h2":
-                return new SqlWalletStorage("jdbc:h2:file:" + getDataFolder() + "/"
-                        + sqlConfig.getString("h2-file", "wallets-h2"), null, null);
-            case "mysql": {
-                String host = mysqlConfig.getString("host", "127.0.0.1");
-                int port = mysqlConfig.getInt("port", 3306);
-                String database = mysqlConfig.getString("database", "economyexpand");
-                String username = mysqlConfig.getString("username", "root");
-                String password = mysqlConfig.getString("password", "");
-                boolean ssl = mysqlConfig.getBoolean("use-ssl", false);
-                String url = "jdbc:mysql://" + host + ":" + port + "/" + database
-                        + "?useSSL=" + ssl + "&serverTimezone=UTC";
-                return new SqlWalletStorage(url, username, password);
-            }
-            case "mongodb":
-                return new MongoWalletStorage(
-                        mongoConfig.getString("uri", "mongodb://127.0.0.1:27017"),
-                        mongoConfig.getString("database", "economyexpand"),
-                        mongoConfig.getString("collection", "wallets"));
-            default:
-                throw new IllegalArgumentException("Unknown storage provider: " + type);
+        String configuredType = storageConfig.getString("type", "h2");
+        if (!"h2".equalsIgnoreCase(configuredType)) {
+            getLogger().warning("El tipo de almacenamiento '" + configuredType
+                    + "' ya no está disponible. EconomyExpandNK utilizará H2.");
         }
+
+        String databaseFile = sqlConfig.getString("h2-file", "wallets-h2");
+        return new H2WalletStorage(getDataFolder() + "/" + databaseFile);
     }
 
     /**
