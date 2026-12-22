@@ -6,6 +6,7 @@ import cn.nukkit.utils.ConfigSection;
 import com.bruno.economyexpand.api.Currency;
 import com.bruno.economyexpand.api.SecondaryEconomy;
 import com.bruno.economyexpand.economy.EconomyService;
+import com.bruno.economyexpand.storage.H2WalletStorage;
 import com.bruno.economyexpand.storage.WalletStorage;
 
 import java.math.BigDecimal;
