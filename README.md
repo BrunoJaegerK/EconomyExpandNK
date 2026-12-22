@@ -29,7 +29,7 @@ EconomyExpandNK funciona junto a [EconomyAPI](https://cloudburstmc.org/resources
 2. Coloca `EconomyExpandNK.jar` en la carpeta `plugins/`.
 3. (Opcional) Para usar placeholders, instala también [PlaceholderAPI de CreeperFace para Nukkit](https://github.com/Creeperface01/PlaceholderAPI-nukkit). No uses la versión de Bukkit/Paper.
 4. Inicia el servidor. EconomyExpandNK generará sus archivos de configuración y la base H2 automáticamente.
-5. Si modificas las monedas disponibles o el proveedor de almacenamiento, reinicia el servidor para aplicar los cambios y registrar los placeholders correspondientes.
+5. Si modificas monedas o mensajes, ejecuta `/ecx reload`. Los cambios en el proveedor o sus credenciales de almacenamiento requieren reiniciar el servidor.
 
 ## Configuración
 
@@ -75,7 +75,7 @@ currencies:
 - `enabled`: habilita o deshabilita la moneda.
 - `name`: nombre visible.
 - `symbol`: prefijo que se imprime delante de las cantidades.
-- `singular` / `plural`: formas del nombre.
+- `singular` / `plural`: formas utilizadas en los mensajes de saldo y transacciones según la cantidad.
 - `decimals`: precisión de 0 a 8.
 - `starting-balance`: saldo inicial de una wallet nueva.
 - `max-balance`: saldo máximo permitido.
@@ -94,7 +94,7 @@ Deshabilitar una moneda no elimina los balances guardados. Los IDs son insensibl
 | `/ecx give <jugador> <cantidad> [moneda]` / `add` | Añade saldo. |
 | `/ecx take <jugador> <cantidad> [moneda]` / `remove`, `reduce`, `withdraw` | Retira saldo. |
 | `/ecx set <jugador> <cantidad> [moneda]` | Establece el saldo exacto. |
-| `/ecx reload` | Recarga configuración, monedas y mensajes. |
+| `/ecx reload` | Recarga configuración, monedas, mensajes y registra placeholders de nuevas monedas. Los cambios de almacenamiento requieren reinicio. |
 | `/ecx help` | Muestra la ayuda. |
 
 También puedes usar `/economyexpand`, `/ec` como alias del comando principal.
@@ -156,6 +156,8 @@ storage:
     collection: wallets
 ```
 
+En MongoDB, las transferencias utilizan transacciones cuando el servidor funciona como replica set o clúster compatible. En una instancia standalone se utiliza una operación compensatoria para conservar compatibilidad; para garantizar atomicidad entre las dos wallets, configura MongoDB como replica set.
+
 ### YAML
 
 ```yaml
@@ -163,7 +165,7 @@ storage:
   type: yaml
 ```
 
-Los datos de YAML se guardan en `wallets.yml`. Para producción, configura autenticación y TLS en tu base de datos.
+Los datos de YAML se guardan en `wallets.yml`. Las transferencias actualizan ambas wallets y se guardan con una sola operación de persistencia. Para una mayor resistencia ante fallos del sistema, se recomienda H2, SQLite o MySQL.
 
 ## Placeholders (PlaceholderAPI de Nukkit)
 
@@ -195,7 +197,7 @@ Si en `currencies.yml` tienes otra moneda con ID `tokens`, también se registran
 
 El placeholder general `%economyexpand_balance%` siempre consulta la moneda indicada en `default-currency` (o la primera moneda habilitada si la predeterminada no está disponible).
 
-**Importante:** los IDs se convierten a minúsculas para construir los nombres. Cualquier carácter que no sea una letra, número o guion bajo se sustituye por guion bajo. Los placeholders se registran durante el inicio del plugin; después de agregar, quitar o renombrar monedas, reinicia el servidor para actualizar el registro.
+**Importante:** los IDs se convierten a minúsculas para construir los nombres. Cualquier carácter que no sea una letra, número o guion bajo se sustituye por guion bajo. Al ejecutar `/ecx reload`, se registran los placeholders de monedas nuevas. PlaceholderAPI no expone una operación pública para eliminar placeholders: los nombres de monedas deshabilitadas, eliminadas o renombradas permanecen registrados y devuelven `0` o texto vacío hasta reiniciar completamente el servidor. Si dos IDs producen el mismo sufijo, solo se registra el primero y se muestra una advertencia en consola.
 
 ## API para desarrolladores
 
@@ -225,7 +227,7 @@ String display = currency.getSymbol() + currency.format(balance);
 - Los importes se redondean hacia abajo a la precisión de la moneda.
 - Se aplican límites máximos al depósito, al saldo establecido y al destinatario de transferencias.
 - No permite transferencias a uno mismo ni saldo insuficiente.
-- Las llamadas son síncronas: usa la API desde el hilo principal del servidor.
+- Las llamadas son síncronas: usa la API desde el hilo principal del servidor. Las operaciones de una misma instancia se serializan para evitar carreras entre comandos del plugin.
 - Errores de almacenamiento pueden lanzar `IllegalStateException`; maneja excepciones al integrarla.
 - No empaquetes (shade) la API dentro de tu plugin; utiliza la dependencia como `provided`.
 

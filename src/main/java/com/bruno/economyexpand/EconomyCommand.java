@@ -33,8 +33,12 @@ public class EconomyCommand extends Command {
                 sender.sendMessage(plugin.message("no-permission"));
                 return true;
             }
-            plugin.reloadFiles();
-            sender.sendMessage(plugin.message("reloaded"));
+            boolean restartRequired = plugin.reloadFiles();
+            String response = plugin.message("reloaded");
+            if (restartRequired) {
+                response += " §eLos cambios de almacenamiento requieren reiniciar el servidor.";
+            }
+            sender.sendMessage(response);
             return true;
         }
         if (sub.equals("currencies") || sub.equals("currency") || sub.equals("monedas")) {
@@ -110,12 +114,19 @@ public class EconomyCommand extends Command {
             sender.sendMessage(plugin.render("unknown-currency", Collections.singletonMap("currency", id)));
             return;
         }
-        BigDecimal balance = plugin.getEconomy().getBalance(target.getUniqueId(), id);
+        BigDecimal balance;
+        try {
+            balance = plugin.getEconomy().getBalance(target.getUniqueId(), id);
+        } catch (RuntimeException exception) {
+            plugin.getLogger().error("No se pudo consultar el saldo de " + target.getName(), exception);
+            sender.sendMessage(plugin.message("error"));
+            return;
+        }
         Map<String, String> v = new HashMap<>();
         v.put("player", target.getName());
         v.put("symbol", c.getSymbol());
         v.put("balance", c.format(balance));
-        v.put("currency", c.getName());
+        v.put("currency", c.getUnitName(balance));
         sender.sendMessage(plugin.render(target == sender ? "balance-self" : "balance", v));
     }
 
@@ -160,10 +171,16 @@ public class EconomyCommand extends Command {
         }
 
         boolean success;
-        if (pay) success = plugin.getEconomy().transfer(source.getUniqueId(), target.getUniqueId(), id, amount);
-        else if (action.equals("give")) success = plugin.getEconomy().deposit(target.getUniqueId(), id, amount);
-        else if (action.equals("take")) success = plugin.getEconomy().withdraw(target.getUniqueId(), id, amount);
-        else success = plugin.getEconomy().setBalance(target.getUniqueId(), id, amount);
+        try {
+            if (pay) success = plugin.getEconomy().transfer(source.getUniqueId(), target.getUniqueId(), id, amount);
+            else if (action.equals("give")) success = plugin.getEconomy().deposit(target.getUniqueId(), id, amount);
+            else if (action.equals("take")) success = plugin.getEconomy().withdraw(target.getUniqueId(), id, amount);
+            else success = plugin.getEconomy().setBalance(target.getUniqueId(), id, amount);
+        } catch (RuntimeException exception) {
+            plugin.getLogger().error("No se pudo completar la operación económica", exception);
+            sender.sendMessage(plugin.message("error"));
+            return;
+        }
 
         if (!success) {
             sender.sendMessage(plugin.render("transaction-failed", Collections.singletonMap("currency", c.getName())));
@@ -175,7 +192,7 @@ public class EconomyCommand extends Command {
         values.put("sender", source == null ? sender.getName() : source.getName());
         values.put("symbol", c.getSymbol());
         values.put("amount", c.format(c.normalize(amount)));
-        values.put("currency", c.getName());
+        values.put("currency", c.getUnitName(c.normalize(amount)));
         sender.sendMessage(plugin.render(pay ? "paid" : "transaction-success", values));
         if (pay) target.sendMessage(plugin.render("received", values));
     }
